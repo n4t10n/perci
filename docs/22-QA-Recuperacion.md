@@ -1,0 +1,10 @@
+# Recuperación de contraseña · propuesta QA
+No habilitar en producción. Esta rama aislada no modifica Auth, datos, ni variables de Vercel.
+- Primero confirmar Supabase QA y controles de aislamiento de docs/21-QA-Cumplimiento-Legal-v1.20.0.md.
+- Configurar plantilla **Reset password** en Supabase QA para entregar el código de seis dígitos `{{ .Token }}`, sin enlace de sesión; no usar la plantilla de producción. Configurar SMTP autorizado para cuentas de prueba, caducidad corta, límites y protección anti abuso. Confirmar que el proveedor soporta OTP recovery y verificar límites efectivos bajo Vercel.
+- Solo cuando se valide la plantilla, añadir `PERCI_RECOVERY_QA_ENABLED=YES_QA_ONLY` restringida a la rama de recuperación/Preview. No compartir claves administrativas.
+- Verificar con dos usuarios ficticios: correo existente/no existente respuesta indistinguible, código vencido o errado, código de registro no válido para recuperación, código usado no reutilizable, contraseña vieja rechazada/nueva aceptada, otra cuenta intacta, revocación de refresh sessions y expiración JWT, ausencia de secretos en logs/URL/almacenamiento. Confirmar notificación de cambio de contraseña y experiencia offline. No interpretar los mocks como pruebas Auth E2E.
+- Referencias: https://supabase.com/docs/guides/auth/auth-email-templates y https://supabase.com/docs/reference/python/auth-verifyotp.
+
+## Confirmación de alta estable
+Solo despliegue Git Preview de `qa/perci-v1.20.0-legal`. Configurar `PERCI_LEGAL_QA_CONFIRM_URL=https://perci-git-qa-perci-v12-4071ab-valendemarco03-gmailcoms-projects.vercel.app/?auth=verified` exclusivamente en esa rama y autorizar exactamente esa URL en Supabase QA Auth. Vercel System Environment Variables deben estar disponibles al runtime: `VERCEL_BRANCH_URL` debe coincidir con el host fijo, y `VERCEL_GIT_COMMIT_REF` con la rama QA. No aprobar aliases de otra rama, URL inmutable de un deployment, wildcard, producción ni origen elegido por usuario. La rama local de revisión no puede utilizar Auth de QA hasta publicarse en la rama QA autorizada y probarse.

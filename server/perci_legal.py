@@ -6,6 +6,10 @@ import urllib.parse
 QA_URL = 'https://vafurtauwarukdcopjnh.supabase.co'
 POLICY_VERSION = '1.20.0-qa-draft'
 QA_FLAG = 'PERCI_LEGAL_QA_ENABLED'
+QA_BRANCH_REF = 'qa/perci-v1.20.0-legal'
+# Verified exact git branch alias (stable across deployment-specific URLs).
+QA_BRANCH_HOST = 'perci-git-qa-perci-v12-4071ab-valendemarco03-gmailcoms-projects.vercel.app'
+QA_CONFIRM_URL = 'https://' + QA_BRANCH_HOST + '/?auth=verified'
 
 def deployment_guard(core):
     """Fail closed on Vercel and when opting into a local QA integration."""
@@ -35,24 +39,25 @@ def signup_metadata(core, body, name):
     return {'full_name': name.strip(), 'perci_legal_version': POLICY_VERSION,
             'perci_legal_accepted': True, 'perci_adult_confirmed': True}
 
+def require_trusted_branch(core):
+    """For deployed QA, require Vercel system metadata to match the approved alias."""
+    require_qa(core)
+    if os.environ.get('VERCEL_ENV', '').lower() == 'preview':
+        if (os.environ.get('VERCEL_BRANCH_URL') != QA_BRANCH_HOST or
+                os.environ.get('VERCEL_GIT_COMMIT_REF') != QA_BRANCH_REF):
+            raise core.ApiError('La rama de QA no coincide con el destino autorizado.', 503)
+
 def signup_endpoint(core):
     if os.environ.get(QA_FLAG) != 'YES_QA_ONLY':
         return core.signup_auth_endpoint()  # mocked local test path
-    require_qa(core)
+    require_trusted_branch(core)
     raw = os.environ.get('PERCI_LEGAL_QA_CONFIRM_URL', '')
-    try:
-        parsed = urllib.parse.urlsplit(raw)
-        if (parsed.scheme != 'https' or not parsed.hostname or
-                not parsed.hostname.endswith('.vercel.app') or
-                parsed.hostname == 'perci-gamma.vercel.app' or
-                (os.environ.get('VERCEL_URL') and parsed.hostname != os.environ['VERCEL_URL'].lower()) or
-                parsed.username or parsed.password or parsed.port or
-                parsed.path not in ('', '/') or parsed.query != 'auth=verified' or parsed.fragment):
-            raise ValueError()
-    except ValueError as exc:
-        raise core.ApiError('Configurá una URL de confirmación de correo exclusiva de QA.', 503) from exc
+    # Exact string whitelist prevents userinfo, other hosts, ports, paths, query,
+    # protocol-relative URLs and encoded lookalikes. A deploy-specific URL is not
+    # accepted, even if it's the current VERCEL_URL.
+    if raw != QA_CONFIRM_URL:
+        raise core.ApiError('Configurá la URL estable de confirmación de correo de QA.', 503)
     return '/auth/v1/signup?' + urllib.parse.urlencode({'redirect_to': raw})
-
 def handle(core, token, user, body=None):
     require_qa(core)
     if not token or not isinstance(user, dict) or not user.get('id'):

@@ -3,6 +3,7 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from server import perci_legal as legal
 from server.perci_server import ApiError
 
@@ -30,11 +31,39 @@ class LegalTests(unittest.TestCase):
         for values in ({'ageBand':'13-15'},{'ageBand':'16-17'},{'legalAccepted':False},{'adultConfirmed':False},{'legalVersion':'old'}):
             with self.assertRaises(ApiError):legal.signup_metadata(self.core,{**ok,**values},'Valen')
 
-    def test_signup_never_redirects_to_production(self):
-        with patch.dict(os.environ,{'PERCI_LEGAL_QA_CONFIRM_URL':'https://perci-gamma.vercel.app/?auth=verified'}):
-            with self.assertRaises(ApiError): legal.signup_endpoint(self.core)
-        with patch.dict(os.environ,{'PERCI_LEGAL_QA_CONFIRM_URL':'https://perci-legal-qa.vercel.app/?auth=verified'}):
-            self.assertIn('perci-legal-qa.vercel.app', legal.signup_endpoint(self.core))
+    def test_signup_stable_alias_across_deployments(self):
+        base={'PERCI_LEGAL_QA_CONFIRM_URL':legal.QA_CONFIRM_URL,
+              'VERCEL_BRANCH_URL':legal.QA_BRANCH_HOST,
+              'VERCEL_GIT_COMMIT_REF':legal.QA_BRANCH_REF}
+        for deploy in ('perci-first-team.vercel.app','perci-second-team.vercel.app'):
+            with patch.dict(os.environ,{**base,'VERCEL_URL':deploy}):
+                endpoint=legal.signup_endpoint(self.core)
+                self.assertEqual(parse_qs(urlsplit(endpoint).query)['redirect_to'],[legal.QA_CONFIRM_URL])
+
+    def test_signup_rejects_unsafe_urls(self):
+        base={'VERCEL_BRANCH_URL':legal.QA_BRANCH_HOST,'VERCEL_GIT_COMMIT_REF':legal.QA_BRANCH_REF,
+              'VERCEL_URL':'perci-deploy-specific.vercel.app'}
+        for url in ('','https://perci-gamma.vercel.app/?auth=verified',
+                    'https://perci-deploy-specific.vercel.app/?auth=verified',
+                    'https://unrelated.vercel.app/?auth=verified',
+                    'http://'+legal.QA_BRANCH_HOST+'/?auth=verified',
+                    'https://'+legal.QA_BRANCH_HOST+'@evil.vercel.app/?auth=verified',
+                    'https://'+legal.QA_BRANCH_HOST+':443/?auth=verified',
+                    'https://'+legal.QA_BRANCH_HOST+'/another?auth=verified',
+                    legal.QA_CONFIRM_URL+'&next=https://evil.example',
+                    legal.QA_CONFIRM_URL+'#fragment'):
+            with self.subTest(url=url),patch.dict(os.environ,{**base,'PERCI_LEGAL_QA_CONFIRM_URL':url}):
+                with self.assertRaises(ApiError):legal.signup_endpoint(self.core)
+
+    def test_signup_rejects_missing_or_wrong_branch_metadata(self):
+        correct={'PERCI_LEGAL_QA_CONFIRM_URL':legal.QA_CONFIRM_URL,
+                 'VERCEL_BRANCH_URL':legal.QA_BRANCH_HOST,'VERCEL_GIT_COMMIT_REF':legal.QA_BRANCH_REF}
+        for override in ({'VERCEL_BRANCH_URL':''},{'VERCEL_BRANCH_URL':'unrelated.vercel.app'},
+                         {'VERCEL_GIT_COMMIT_REF':''},{'VERCEL_GIT_COMMIT_REF':'main'},
+                         {'VERCEL_GIT_COMMIT_REF':'qa/other'},{'VERCEL_ENV':'production'}):
+            with self.subTest(override=override),patch.dict(os.environ,{**correct,**override}):
+                with self.assertRaises(ApiError):legal.signup_endpoint(self.core)
+        self.core.supabase.assert_not_called()
 
     def test_deletion_requires_auth_and_exact_confirmation(self):
         with self.assertRaises(ApiError):legal.handle(self.core,'',None,{'action':'requestDeletion','confirmation':'ELIMINAR'})

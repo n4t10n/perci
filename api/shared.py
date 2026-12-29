@@ -15,7 +15,7 @@ from server import perci_server as core
 from server import perci_share
 from server import perci_avatar
 from server import perci_social
-from server import perci_legal
+from server import perci_legal, perci_recovery
 from server import perci_atomic as atomic
 
 SESSION_TTL = core.SESSION_TTL
@@ -25,7 +25,7 @@ REFRESH_COOKIE = 'perci_rt'
 WEB_ROOT = Path(__file__).resolve().parents[1] / 'public'
 ENDPOINTS = {
     '/api/status', '/api/auth/session', '/api/auth/login',
-    '/api/auth/signup', '/api/auth/logout', '/api/cloud/data', '/api/cloud/sync', '/api/cloud/delete', '/api/routine/share', '/api/profile/avatar', '/api/social', '/api/legal'
+    '/api/auth/signup', '/api/auth/recovery', '/api/auth/logout', '/api/cloud/data', '/api/cloud/sync', '/api/cloud/delete', '/api/routine/share', '/api/profile/avatar', '/api/social', '/api/legal'
 }
 
 
@@ -198,6 +198,9 @@ class ApiHandler(BaseHTTPRequestHandler):
             if path == '/api/legal':
                 token, user, cookies = self.authenticated()
                 return self.send_json(perci_legal.handle(core, token, user, body), cookies=cookies)
+            if path == '/api/auth/recovery':
+                result = perci_recovery.handle(core, body)
+                return self.send_json(result, cookies=self.logout_cookies() if result.get('reset') else ())
             if path == '/api/auth/signup':
                 name = body.get('name', '')
                 email = body.get('email', '')
@@ -293,7 +296,7 @@ if __name__ == '__main__':
                 path = '/index.html'
             parts = Path(urllib.parse.unquote(path).lstrip('/')).parts
             if (not parts or '..' in parts or (parts[0] not in ('src', 'assets') and
-                 '/'.join(parts) not in ('index.html', 'manifest.webmanifest', 'sw.js', 'legal.html'))):
+                 '/'.join(parts) not in ('index.html', 'manifest.webmanifest', 'sw.js', 'legal.html', 'recover.html'))):
                 return self.send_error(404)
             f = WEB_ROOT.joinpath(*parts)
             if not f.is_file() or not f.resolve().is_relative_to(WEB_ROOT.resolve()):
