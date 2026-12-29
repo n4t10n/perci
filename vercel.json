@@ -18,5 +18,27 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/auth/session",
+      "destination": "/api/auth/gateway?__perci_auth_route=session"
+    },
+    {
+      "source": "/api/auth/login",
+      "destination": "/api/auth/gateway?__perci_auth_route=login"
+    },
+    {
+      "source": "/api/auth/signup",
+      "destination": "/api/auth/gateway?__perci_auth_route=signup"
+    },
+    {
+      "source": "/api/auth/logout",
+      "destination": "/api/auth/gateway?__perci_auth_route=logout"
+    },
+    {
+      "source": "/api/auth/recovery",
+      "destination": "/api/auth/gateway?__perci_auth_route=recovery"
+    }
   ]
 }
