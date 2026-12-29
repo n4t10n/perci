@@ -126,6 +126,19 @@ def _storage(core, path, token, *, method='GET', raw=None):
     except urllib.error.HTTPError as e:
         if method in ('GET', 'DELETE') and e.code == 404:
             return None
+        if method == 'GET' and e.code == 400:
+            # Legacy Supabase Storage can wrap NoSuchKey in an HTTP 400.
+            # Match only the exact object-not-found payload; a generic 400,
+            # missing bucket, invalid token or explicit denial is still an error.
+            try:
+                detail = json.loads(e.read(4097))
+            except (ValueError, OSError):
+                detail = None
+            if (isinstance(detail, dict)
+                    and str(detail.get('statusCode')) == '404'
+                    and detail.get('error') == 'not_found'
+                    and detail.get('message') == 'Object not found'):
+                return None
         if e.code in (401, 403):
             raise core.ApiError('No tenés permiso para acceder a esta foto.', 403) from e
         if e.code == 404:
