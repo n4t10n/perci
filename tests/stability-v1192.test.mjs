@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planOfflineSync,verifyRemoteSnapshot} from '../public/src/data/offline-outbox.js?v=1.19.2';
+import {planOfflineSync,verifyRemoteSnapshot} from '../public/src/data/offline-outbox.js?v=1.20.0';
 const blank={routines:[],records:[],habits:[],checks:{},onboardSeen:true};
 const records=[{id:'run1',type:'run',name:'Running',date:'2026-11-19',minutes:19.26},{id:'run2',type:'run',name:'Running',date:'2026-11-16',minutes:14.29}];
 test('pending legacy decimal minutes survive three-way merge and verification',()=>{

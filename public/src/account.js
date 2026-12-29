@@ -1,4 +1,4 @@
-import {queueSnapshot,readOutbox,isOfflineNow} from './data/offline-outbox.js?v=1.19.2';
+import {queueSnapshot,readOutbox,isOfflineNow} from './data/offline-outbox.js?v=1.20.0';
 /** Percí v1.2: cuenta obligatoria, sesión del servidor + acceso offline previamente autorizado.
  * La credencial offline solo recuerda un usuario autenticado en este dispositivo;
  * NO sustituye cifrado local ni autentica contra Supabase sin conexión.
@@ -6,7 +6,7 @@ import {queueSnapshot,readOutbox,isOfflineNow} from './data/offline-outbox.js?v=
 export const account = {
   configured:false,ready:false,authenticated:false,offline:false,verifiedOnline:false,verifiedOnlineAt:0,user:null,busy:false,
   syncing:false,linked:false,syncPaused:false,syncFailed:false,foreignOwner:false,message:'',error:'',lastSync:null,
-  mode:'login',pendingEmail:''
+  mode:'login',pendingEmail:'',registerAge:''
 };
 const OFFLINE_GRANT_KEY = 'perci_offline_trusted_user_v09';
 const LEGACY_OWNER_KEY = 'perci_cloud_owner_v08';
@@ -55,10 +55,13 @@ function linked(user){
   if(!user)return false;
   try {return localStorage.getItem(syncMarker(user.id))==='1' || localStorage.getItem(LEGACY_OWNER_KEY)===user.id;}catch{return false;}
 }
+export function setRegisterAge(age){
+  if(account.mode==='register'&&['','under13','13-15','16-17','18+'].includes(age))update({registerAge:age,error:'',message:''});
+}
 export function hasAccountConflict(){return false;} // Los registros usan almacenamiento separado por ID de cuenta.
 export function changeAccountMode(mode){
   if(!['login','register'].includes(mode))return;
-  update({mode,error:'',message:'',pendingEmail:''});
+  update({mode,error:'',message:'',pendingEmail:'',registerAge:''});
 }
 class NetworkError extends Error{}
 async function request(path,body=undefined){
@@ -121,14 +124,15 @@ export function login(email,password){return action(async()=>{
   update({authenticated:true,offline:false,verifiedOnline:true,verifiedOnlineAt:Date.now(),user:data.user,linked:linked(data.user),mode:'login',
     message:'',syncFailed:false,error:''});
 });}
-export function signup(name,email,password,confirmation){return action(async()=>{
+export function signup(name,email,password,confirmation,legal={}){return action(async()=>{
   name=String(name||'').trim().replace(/\s+/g,' ');
   email=String(email||'').trim();
   if(name.length<2 || name.length>70)throw new Error('Escribí tu nombre (entre 2 y 70 caracteres).');
   if(!emailOK(email))throw new Error('Ingresá una dirección de correo válida.');
   if(typeof password!=='string'||password.length<8)throw new Error('Tu contraseña necesita al menos 8 caracteres.');
   if(password!==confirmation)throw new Error('Las contraseñas no coinciden.');
-  const data=await request('/api/auth/signup',{name,email,password});
+  if(legal.accepted!==true||legal.ageBand!=='18+')throw new Error('Leé y aceptá las condiciones y confirmá que tenés 18 años o más.');
+  const data=await request('/api/auth/signup',{name,email,password,legalVersion:'1.20.0-qa-draft',legalAccepted:true,adultConfirmed:true,ageBand:'18+'});
   if(data.authenticated&&data.user){
     rememberUser(data.user);
     update({authenticated:true,offline:false,verifiedOnline:true,verifiedOnlineAt:Date.now(),user:data.user,linked:linked(data.user),mode:'login',message:'Tu cuenta está lista.'});

@@ -15,6 +15,7 @@ from server import perci_server as core
 from server import perci_share
 from server import perci_avatar
 from server import perci_social
+from server import perci_legal
 from server import perci_atomic as atomic
 
 SESSION_TTL = core.SESSION_TTL
@@ -24,7 +25,7 @@ REFRESH_COOKIE = 'perci_rt'
 WEB_ROOT = Path(__file__).resolve().parents[1] / 'public'
 ENDPOINTS = {
     '/api/status', '/api/auth/session', '/api/auth/login',
-    '/api/auth/signup', '/api/auth/logout', '/api/cloud/data', '/api/cloud/sync', '/api/cloud/delete', '/api/routine/share', '/api/profile/avatar', '/api/social'
+    '/api/auth/signup', '/api/auth/logout', '/api/cloud/data', '/api/cloud/sync', '/api/cloud/delete', '/api/routine/share', '/api/profile/avatar', '/api/social', '/api/legal'
 }
 
 
@@ -159,7 +160,11 @@ class ApiHandler(BaseHTTPRequestHandler):
         try:
             if path not in ENDPOINTS:
                 raise core.ApiError('Ruta inexistente.', 404)
+            perci_legal.deployment_guard(core)
             if method == 'GET':
+                if path == '/api/legal':
+                    token, user, cookies = self.authenticated()
+                    return self.send_json(perci_legal.handle(core, token, user), cookies=cookies)
                 if path == '/api/status':
                     return self.send_json({'configured': bool(core.CONFIG), 'cookieAuth': True, 'atomicEnabled': atomic.enabled()})
                 if path == '/api/auth/session':
@@ -190,6 +195,9 @@ class ApiHandler(BaseHTTPRequestHandler):
                     return self.send_json(atomic.download_data(token, user['id']), cookies=cookies)
                 raise core.ApiError('Método no permitido.', 405)
             body = self.check_post()
+            if path == '/api/legal':
+                token, user, cookies = self.authenticated()
+                return self.send_json(perci_legal.handle(core, token, user, body), cookies=cookies)
             if path == '/api/auth/signup':
                 name = body.get('name', '')
                 email = body.get('email', '')
@@ -200,9 +208,9 @@ class ApiHandler(BaseHTTPRequestHandler):
                     raise core.ApiError('Ingresá un correo electrónico válido.')
                 if not isinstance(pwd, str) or not 8 <= len(pwd) <= 200:
                     raise core.ApiError('La contraseña debe tener al menos 8 caracteres.')
-                data = core.supabase(core.signup_auth_endpoint(), method='POST', data={
-                    'email': email.strip(), 'password': pwd,
-                    'data': {'full_name': name.strip()}})
+                metadata = perci_legal.signup_metadata(core, body, name)
+                data = core.supabase(perci_legal.signup_endpoint(core), method='POST', data={
+                    'email': email.strip(), 'password': pwd, 'data': metadata})
                 if data.get('access_token'):
                     core.auth_tokens(data)
                     return self.send_json({'authenticated': True, 'user': core.safe_user(data['user'])},
@@ -285,7 +293,7 @@ if __name__ == '__main__':
                 path = '/index.html'
             parts = Path(urllib.parse.unquote(path).lstrip('/')).parts
             if (not parts or '..' in parts or (parts[0] not in ('src', 'assets') and
-                 '/'.join(parts) not in ('index.html', 'manifest.webmanifest', 'sw.js'))):
+                 '/'.join(parts) not in ('index.html', 'manifest.webmanifest', 'sw.js', 'legal.html'))):
                 return self.send_error(404)
             f = WEB_ROOT.joinpath(*parts)
             if not f.is_file() or not f.resolve().is_relative_to(WEB_ROOT.resolve()):
@@ -297,6 +305,8 @@ if __name__ == '__main__':
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.end_headers()
             self.wfile.write(content)
+    if core.CONFIG:
+        perci_legal.require_qa(core)
     port = int(os.environ.get('PERCI_PORT', '5173'))
     print(f'Percí online-ready (local smoke): http://localhost:{port}')
     print('Supabase:', 'configurado' if core.CONFIG else 'sin configurar')

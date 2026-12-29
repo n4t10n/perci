@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 const store=new Map();
 globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,String(value)),removeItem:key=>store.delete(key)};
 globalThis.window={addEventListener(){}};
-const {account,initAccount,signup,login,logout,changeAccountMode,accountInitial} = await import('../public/src/account.js?v=1.19.2');
+const {account,initAccount,signup,login,logout,changeAccountMode,accountInitial,setRegisterAge} = await import('../public/src/account.js?v=1.20.0');
 const {renderAuthGate} = await import('../public/src/account-ui.js');
 const user={id:'d7396485-4017-4caa-a4be-2e8f73681e6c',email:'valen@example.com',name:'Valentín'};
 const fakeResponse=(data,status=200)=>({ok:status<400,status,json:async()=>data});
@@ -15,11 +15,20 @@ test('ingreso y registro muestran formularios distintos antes de la app',async()
   assert.match(renderAuthGate(),/INICIAR SESIÓN/);
   assert.equal((renderAuthGate().match(/<input /g)||[]).length,2);
   changeAccountMode('register');
+  assert.match(renderAuthGate(),/account-age-range/);
+  assert.doesNotMatch(renderAuthGate(),/id="account-email"/);
+  setRegisterAge('13-15');
+  assert.doesNotMatch(renderAuthGate(),/id="account-email"/);
+  assert.match(renderAuthGate(),/16 años en adelante/);
+  setRegisterAge('16-17');
+  assert.doesNotMatch(renderAuthGate(),/id="account-email"/);
+  assert.match(renderAuthGate(),/preparando el acceso para menores/);
+  setRegisterAge('18+');
   const html=renderAuthGate();
   assert.match(html,/Crear mi cuenta/);
   assert.match(html,/Tu nombre/);
   assert.match(html,/Repetí la contraseña/);
-  assert.equal((html.match(/<input /g)||[]).length,4);
+  assert.equal((html.match(/<input /g)||[]).length,5);
 });
 test('validacion impide registro con contraseñas distintas',async()=>{
   let calls=0;globalThis.fetch=async()=>{calls++;return fakeResponse({})};
@@ -29,8 +38,11 @@ test('validacion impide registro con contraseñas distintas',async()=>{
 });
 test('registro envia el nombre y requiere confirmar email',async()=>{
   let body;globalThis.fetch=async(_path,opts)=>{body=JSON.parse(opts.body);return fakeResponse({authenticated:false,message:'Confirmá tu correo.'})};
-  await signup('Valentín','valen@example.com','password123','password123');
+  await signup('Valentín','valen@example.com','password123','password123',{accepted:true,ageBand:'18+'});
   assert.equal(body.name,'Valentín');
+  assert.equal(body.legalVersion,'1.20.0-qa-draft');
+  assert.equal(body.legalAccepted,true);
+  assert.equal(body.adultConfirmed,true);
   assert.equal(account.mode,'confirm');
   assert.equal(account.authenticated,false);
   assert.match(renderAuthGate(),/Confirmá tu correo/);

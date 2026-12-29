@@ -1,4 +1,4 @@
-import {trackedExerciseName} from './exercise-context.js?v=1.19.2';
+import {trackedExerciseName} from './exercise-context.js?v=1.20.0';
 /** Percí v1.6: métricas derivadas únicamente de series de fuerza completadas.
  * No modifica registros ni depende de almacenamiento, red o DOM.
  */

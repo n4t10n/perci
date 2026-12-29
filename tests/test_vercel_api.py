@@ -77,7 +77,8 @@ class TestVercelAPI(unittest.TestCase):
         with patch.object(shared.core, 'CONFIG', {'url': 'https://x.supabase.co', 'key': 'x'}), \
              patch.object(shared.core, 'supabase', return_value={'user': {'id': 'u'}}) as req:
             status, result, headers = self.call('/api/auth/signup',
-                {'name': 'Valentin', 'email': 'v@e.co', 'password': '12345678'})
+                {'name': 'Valentin', 'email': 'v@e.co', 'password': '12345678',
+                 'legalVersion': '1.20.0-qa-draft', 'legalAccepted': True, 'adultConfirmed': True, 'ageBand': '18+'})
             self.assertEqual(status, 200)
             self.assertFalse(result['authenticated'])
             self.assertIn('confirmá', result['message'])

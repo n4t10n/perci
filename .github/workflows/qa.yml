@@ -16,3 +16,43 @@ jobs:
       - run: npm test
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
       - run: python -m py_compile api/shared.py server/perci_server.py
+
+  legal-db-fixture:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-password-only
+          POSTGRES_DB: perci_qa_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d perci_qa_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: fixture-password-only
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGDATABASE: perci_qa_fixture
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          psql -v ON_ERROR_STOP=1 -f tests/legal-db-fixture.sql
+          for migration in \
+            20261108_perci_routine_shares.sql \
+            202611130001_perci_avatar_storage_qa.sql \
+            202611130002_perci_avatar_jpeg_ios_qa.sql \
+            202611240001_perci_social_qa.sql \
+            202611240002_perci_social_lookup_qa.sql \
+            202611240003_perci_friend_avatar_read_qa.sql \
+            202611240004_perci_friend_profiles_qa.sql \
+            202612280001_perci_legal_v120_qa.sql; do
+              psql -v ON_ERROR_STOP=1 -f "supabase/migrations/$migration"
+          done
+          psql -v ON_ERROR_STOP=1 -f tests/legal-db-regression.sql
